@@ -1,0 +1,2067 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>올스타 트랙 배틀 3D 레이싱</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Font Awesome 아이콘 -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet" />
+  <!-- Three.js 3D 엔진 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0b1324;
+      font-family: 'Noto Sans KR', sans-serif;
+    }
+    .font-arcade {
+      font-family: 'Black Han Sans', sans-serif;
+      letter-spacing: 0.03em;
+    }
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+    }
+    .garage-scroll::-webkit-scrollbar {
+      height: 6px;
+    }
+    .garage-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.7);
+      border-radius: 9999px;
+    }
+    .garage-scroll::-webkit-scrollbar-thumb {
+      background: #f59e0b;
+      border-radius: 9999px;
+    }
+    .btn-arcade {
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+      box-shadow: 0 4px 0 rgba(0, 0, 0, 0.45);
+    }
+    .btn-arcade:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
+    }
+    @keyframes pulseFast {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.65; transform: scale(1.04); }
+    }
+    .animate-siren {
+      animation: pulseFast 0.7s infinite;
+    }
+  </style>
+</head>
+<body class="text-white">
+  <!-- 3D 렌더링 캔버스 -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- ==================== 상단 공통 HUD (메뉴, 나가기, 순위, 미니맵) ==================== -->
+  <header class="fixed top-0 left-0 right-0 z-30 pointer-events-none p-2.5 sm:p-4 flex items-start justify-between gap-2">
+    <!-- 좌측: 메뉴, 나가기, 보유 포인트 및 클라우드 저장 상태 -->
+    <div class="flex flex-wrap items-center gap-2 pointer-events-auto">
+      <button id="btn-menu" class="btn-arcade bg-slate-900/90 hover:bg-slate-800 border-2 border-slate-600 text-white px-3.5 py-2.5 rounded-xl font-bold text-sm flex items-center gap-2 shadow-lg">
+        <i class="fa-solid fa-bars text-amber-400"></i>
+        <span>메뉴</span>
+      </button>
+
+      <button id="btn-exit" class="hidden btn-arcade bg-rose-600/95 hover:bg-rose-500 border-2 border-rose-300 text-white px-3.5 py-2.5 rounded-xl font-bold text-sm flex items-center gap-2 shadow-lg">
+        <i class="fa-solid fa-right-from-bracket"></i>
+        <span>나가기</span>
+      </button>
+
+      <!-- 보유 포인트 및 클라우드 자동 저장 배지 -->
+      <div class="bg-slate-900/90 border-2 border-amber-400/80 px-3.5 py-2 rounded-xl flex items-center gap-2 shadow-lg">
+        <i class="fa-solid fa-coins text-amber-400 text-base"></i>
+        <span id="hud-points" class="font-black text-amber-300 text-sm sm:text-base">0 P</span>
+        <span id="cloud-status-badge" class="ml-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-950/90 text-emerald-300 border border-emerald-500/40 flex items-center gap-1">
+          <i class="fa-solid fa-cloud-check"></i>
+          <span id="cloud-status-text">자동저장</span>
+        </span>
+      </div>
+    </div>
+
+    <!-- 중앙: 레이스 진행 상황 (순위 / 랩 / 타임 / 서든데스 타이머) -->
+    <div id="hud-race-center" class="hidden flex flex-col items-center gap-1.5 pointer-events-none">
+      <div class="bg-slate-950/90 border-2 border-slate-700 px-4 py-2 rounded-2xl flex items-center gap-4 shadow-xl">
+        <div class="text-center">
+          <div class="text-[10px] text-slate-400 font-bold">순위</div>
+          <div id="hud-rank" class="font-arcade text-xl sm:text-2xl text-amber-400">1 / 6</div>
+        </div>
+        <div class="w-px h-7 bg-slate-700"></div>
+        <div class="text-center">
+          <div class="text-[10px] text-slate-400 font-bold">랩 (LAP)</div>
+          <div id="hud-lap" class="font-arcade text-xl sm:text-2xl text-white">1 / 2</div>
+        </div>
+        <div class="w-px h-7 bg-slate-700"></div>
+        <div class="text-center">
+          <div class="text-[10px] text-slate-400 font-bold">주행 기록</div>
+          <div id="hud-time" class="font-mono font-black text-base sm:text-lg text-emerald-400">00:00.0</div>
+        </div>
+      </div>
+
+      <!-- 도로 이탈 페널티 경고 -->
+      <div id="hud-penalty-alert" class="hidden bg-amber-500 text-slate-950 font-black text-xs sm:text-sm px-3.5 py-1 rounded-full shadow-lg flex items-center gap-1.5">
+        <i class="fa-solid fa-triangle-exclamation"></i>
+        <span>도로 이탈! 페널티 +<span id="hud-penalty-sec">0.0</span>초 가산 중</span>
+      </div>
+
+      <!-- 1등 골인 후 2분 서든데스 타이머 -->
+      <div id="hud-suddendeath-alert" class="hidden animate-siren bg-rose-600 border-2 border-white text-white font-black text-xs sm:text-sm px-4 py-1.5 rounded-full shadow-xl flex items-center gap-2">
+        <i class="fa-solid fa-bomb"></i>
+        <span>1등 골인! 폭발까지 남은 시간: <span id="hud-sd-timer" class="font-mono text-base">02:00</span></span>
+      </div>
+    </div>
+
+    <!-- 우측: 실시간 미니맵 -->
+    <div class="pointer-events-auto flex flex-col items-end gap-1.5">
+      <div class="bg-slate-950/90 border-2 border-slate-600 rounded-2xl p-1.5 shadow-xl">
+        <div class="text-[10px] text-center font-bold text-slate-300 mb-0.5 flex items-center justify-center gap-1">
+          <i class="fa-solid fa-map-location-dot text-sky-400"></i>
+          <span>트랙 맵</span>
+        </div>
+        <canvas id="minimap-canvas" width="120" height="84" class="rounded-xl bg-slate-900 block"></canvas>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== 중앙 카운트다운 / 알림 배너 ==================== -->
+  <div id="center-banner" class="hidden fixed inset-0 z-20 pointer-events-none flex items-center justify-center">
+    <div id="center-banner-text" class="font-arcade text-6xl sm:text-8xl text-amber-400 drop-shadow-[0_6px_12px_rgba(0,0,0,0.9)]">
+      3
+    </div>
+  </div>
+
+  <!-- ==================== 로비 / 차고 / 상점 화면 ==================== -->
+  <section id="lobby-overlay" class="fixed inset-0 z-20 flex flex-col justify-between p-3 sm:p-6 pt-20 sm:pt-24 pointer-events-none">
+    <!-- 상단 타이틀 영역 -->
+    <div class="text-center pointer-events-none mt-1">
+      <span class="inline-block bg-rose-600 text-white text-xs sm:text-sm font-black px-3 py-1 rounded-full mb-1.5 shadow">
+        MULTI-CLASS 3D RACING BATTLE
+      </span>
+      <h1 class="font-arcade text-3xl sm:text-5xl text-white drop-shadow-[0_4px_10px_rgba(0,0,0,0.85)]">
+        올스타 트랙 배틀 레이싱
+      </h1>
+    </div>
+
+    <!-- 하단 차고 + 맵 선택 + 출발 컨트롤 패널 -->
+    <div class="w-full max-w-4xl mx-auto bg-slate-950/90 backdrop-blur-md border-2 border-slate-700/90 rounded-3xl p-3.5 sm:p-5 shadow-2xl pointer-events-auto">
+      <!-- 선택 차량 스펙 요약 -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-800">
+        <div>
+          <div class="flex items-center gap-2">
+            <span id="lobby-car-class" class="text-[11px] font-black px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950">WRC RALLY</span>
+            <span id="lobby-car-level" class="text-xs font-bold text-sky-400">난이도 LV.1</span>
+          </div>
+          <h2 id="lobby-car-name" class="text-xl sm:text-2xl font-black text-white mt-0.5">GR 야리스 랠리카</h2>
+          <p id="lobby-car-desc" class="text-xs text-slate-400">민첩한 코너링과 탄탄한 차체를 가진 기본 랠리 머신</p>
+        </div>
+
+        <!-- 스탯 게이지 -->
+        <div class="grid grid-cols-3 gap-2 sm:w-72 text-center">
+          <div class="bg-slate-900 rounded-xl p-2 border border-slate-800">
+            <div class="text-[10px] text-slate-400">최고 속도</div>
+            <div id="stat-speed" class="font-black text-sm text-amber-400">215 km/h</div>
+          </div>
+          <div class="bg-slate-900 rounded-xl p-2 border border-slate-800">
+            <div class="text-[10px] text-slate-400">차체 내구도</div>
+            <div id="stat-hp" class="font-black text-sm text-emerald-400">480 HP</div>
+          </div>
+          <div class="bg-slate-900 rounded-xl p-2 border border-slate-800">
+            <div class="text-[10px] text-slate-400">충돌 파괴력</div>
+            <div id="stat-power" class="font-black text-sm text-rose-400">70</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 13종 자동차 컬렉션 가로 스크롤 -->
+      <div id="garage-list" class="garage-scroll flex gap-2.5 overflow-x-auto pb-2 mb-3"></div>
+
+      <!-- 레이싱 맵(서킷) 선택 영역 -->
+      <div class="mb-3.5">
+        <div class="text-[11px] font-bold text-slate-400 mb-1.5 flex items-center gap-1.5">
+          <i class="fa-solid fa-map-location-dot text-amber-400"></i>
+          <span>레이싱 맵 선택</span>
+        </div>
+        <div id="track-selector-list" class="grid grid-cols-3 gap-2"></div>
+      </div>
+
+      <!-- 출발 및 멀티플레이어 버튼 -->
+      <div id="action-button-area" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+    </div>
+  </section>
+
+  <!-- ==================== 인게임 하단 HUD (내구도, 속도계, 모바일 조작) ==================== -->
+  <section id="ingame-hud" class="hidden fixed bottom-0 left-0 right-0 z-20 p-3 sm:p-5 pointer-events-none flex flex-col gap-3">
+    <div class="w-full max-w-4xl mx-auto flex items-end justify-between gap-3">
+      <!-- 좌측: 내 차량 내구도(HP) 및 파손 상태 -->
+      <div class="bg-slate-950/90 border-2 border-slate-700 rounded-2xl p-3 w-48 sm:w-64 shadow-xl">
+        <div class="flex justify-between items-center text-xs font-bold mb-1">
+          <span class="text-slate-300"><i class="fa-solid fa-shield-halved text-emerald-400 mr-1"></i>차량 내구도</span>
+          <span id="hud-hp-text" class="text-emerald-400 font-black">480 / 480</span>
+        </div>
+        <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden">
+          <div id="hud-hp-bar" class="h-full bg-emerald-400 transition-all duration-150" style="width: 100%"></div>
+        </div>
+        <div class="text-[10px] text-slate-400 mt-1.5 flex items-center justify-between">
+          <span>방향키(WASD) 주행</span>
+          <span class="text-amber-400 font-bold">SPACE: 부스트</span>
+        </div>
+      </div>
+
+      <!-- 우측: 속도계 -->
+      <div class="bg-slate-950/90 border-2 border-slate-700 rounded-2xl px-4 py-2.5 text-right shadow-xl">
+        <div id="hud-car-name" class="text-[11px] text-amber-400 font-bold truncate max-w-[140px]">GR 야리스 랠리카</div>
+        <div class="flex items-baseline justify-end gap-1">
+          <span id="hud-speed" class="font-arcade text-3xl sm:text-4xl text-white">0</span>
+          <span class="text-xs font-bold text-slate-400">km/h</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 모바일 터치 컨트롤 패드 -->
+    <div class="sm:hidden flex items-center justify-between w-full pt-1 pointer-events-auto">
+      <div class="flex gap-2">
+        <button id="touch-left" class="w-16 h-16 rounded-2xl bg-slate-900/90 border-2 border-slate-600 active:bg-amber-500 active:text-slate-950 text-white text-2xl flex items-center justify-center shadow-lg">
+          <i class="fa-solid fa-arrow-left"></i>
+        </button>
+        <button id="touch-right" class="w-16 h-16 rounded-2xl bg-slate-900/90 border-2 border-slate-600 active:bg-amber-500 active:text-slate-950 text-white text-2xl flex items-center justify-center shadow-lg">
+          <i class="fa-solid fa-arrow-right"></i>
+        </button>
+      </div>
+      <div class="flex gap-2">
+        <button id="touch-brake" class="w-14 h-16 rounded-2xl bg-rose-900/90 border-2 border-rose-500 active:bg-rose-500 text-white text-xs font-black flex flex-col items-center justify-center shadow-lg">
+          <i class="fa-solid fa-arrow-down text-base mb-0.5"></i>
+          <span>후진</span>
+        </button>
+        <button id="touch-boost" class="w-14 h-16 rounded-2xl bg-amber-600/90 border-2 border-amber-300 active:bg-amber-400 text-white text-xs font-black flex flex-col items-center justify-center shadow-lg">
+          <i class="fa-solid fa-bolt text-base mb-0.5"></i>
+          <span>부스트</span>
+        </button>
+        <button id="touch-gas" class="w-16 h-16 rounded-2xl bg-emerald-600/90 border-2 border-emerald-300 active:bg-emerald-400 text-white text-xs font-black flex flex-col items-center justify-center shadow-lg">
+          <i class="fa-solid fa-arrow-up text-lg mb-0.5"></i>
+          <span>가속</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 경기 결과 모달 ==================== -->
+  <div id="result-modal" class="hidden fixed inset-0 z-40 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-slate-900 border-2 border-amber-400 rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl">
+      <div class="text-center mb-4">
+        <span id="result-badge" class="inline-block bg-amber-400 text-slate-950 text-xs font-black px-3 py-1 rounded-full mb-1">RACE FINISHED</span>
+        <h2 id="result-title" class="font-arcade text-3xl sm:text-4xl text-white">1위 완주!</h2>
+        <p id="result-subtitle" class="text-xs sm:text-sm text-slate-300 mt-1">순수 주행 + 도로 이탈 페널티 합산 결과</p>
+      </div>
+
+      <div id="result-standings" class="space-y-1.5 max-h-60 overflow-y-auto mb-4 pr-1"></div>
+
+      <div class="bg-slate-950 border border-amber-400/50 rounded-2xl p-3.5 flex items-center justify-between mb-4">
+        <span class="text-sm font-bold text-slate-300">획득 레이싱 포인트</span>
+        <span id="result-earned-points" class="font-arcade text-2xl text-amber-400">+500 P</span>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <button id="btn-result-lobby" class="btn-arcade bg-slate-700 hover:bg-slate-600 text-white font-bold py-3 rounded-2xl text-sm">
+          <i class="fa-solid fa-warehouse mr-1.5"></i>차고로 이동
+        </button>
+        <button id="btn-result-retry" class="btn-arcade bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black py-3 rounded-2xl text-sm">
+          <i class="fa-solid fa-rotate-right mr-1.5"></i>다시 경주하기
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 메뉴 & 규칙 안내 모달 ==================== -->
+  <div id="menu-modal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-slate-900 border-2 border-slate-600 rounded-3xl max-w-md w-full p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="font-arcade text-2xl text-white flex items-center gap-2">
+          <i class="fa-solid fa-flag-checkered text-amber-400"></i>
+          <span>게임 메뉴 &amp; 규칙</span>
+        </h2>
+        <button id="btn-close-menu" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <ul class="space-y-2.5 text-xs sm:text-sm text-slate-300 bg-slate-950 p-4 rounded-2xl border border-slate-800 mb-4">
+        <li class="flex items-start gap-2">
+          <i class="fa-solid fa-gamepad text-sky-400 mt-1"></i>
+          <span><b>조작법:</b> 방향키(또는 WASD)로 주행하고 <b>Space</b>로 터보 부스트를 사용합니다.</span>
+        </li>
+        <li class="flex items-start gap-2">
+          <i class="fa-solid fa-car-burst text-rose-400 mt-1"></i>
+          <span><b>차량 파손:</b> 상대를 강하게 들이받으면 내구도가 감소하며 0이 되면 폭발합니다.</span>
+        </li>
+        <li class="flex items-start gap-2">
+          <i class="fa-solid fa-road-barrier text-amber-400 mt-1"></i>
+          <span><b>이탈 페널티:</b> 검은색 도로 밖으로 벗어나면 벗어난 시간만큼 기록에 초가 더해집니다.</span>
+        </li>
+        <li class="flex items-start gap-2">
+          <i class="fa-solid fa-bomb text-rose-500 mt-1"></i>
+          <span><b>2분 서든데스:</b> 1등이 결승선을 통과한 뒤 2분 안에 못 들어오면 차량이 폭발합니다!</span>
+        </li>
+      </ul>
+
+      <div class="space-y-2.5">
+        <button id="btn-toggle-sound" class="w-full btn-arcade bg-slate-800 hover:bg-slate-700 text-white font-bold py-3 rounded-2xl text-sm flex items-center justify-center gap-2">
+          <i id="sound-icon" class="fa-solid fa-volume-high text-emerald-400"></i>
+          <span id="sound-label">효과음 켜짐</span>
+        </button>
+
+        <button id="btn-open-admin" class="w-full btn-arcade bg-amber-950/90 hover:bg-amber-900 border border-amber-500/60 text-amber-300 font-bold py-3 rounded-2xl text-sm flex items-center justify-center gap-2">
+          <i class="fa-solid fa-key text-amber-400"></i>
+          <span>관리자 설정</span>
+        </button>
+
+        <button id="btn-menu-resume" class="w-full btn-arcade bg-amber-400 hover:bg-amber-300 text-slate-950 font-black py-3 rounded-2xl text-sm">
+          계속하기
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 관리자 설정 모달 (비밀번호 8099) ==================== -->
+  <div id="admin-modal" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-slate-900 border-2 border-amber-400 rounded-3xl max-w-md w-full p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="font-arcade text-2xl text-amber-400 flex items-center gap-2">
+          <i class="fa-solid fa-shield-halved"></i>
+          <span>관리자 설정</span>
+        </h2>
+        <button id="btn-close-admin" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <!-- 비밀번호 입력 단계 -->
+      <div id="admin-auth-section" class="space-y-3">
+        <p class="text-xs sm:text-sm text-slate-300">관리자 비밀번호를 입력하면 포인트를 자유롭게 조정할 수 있습니다.</p>
+        <input id="admin-password-input" type="password" inputmode="numeric" maxlength="10" placeholder="비밀번호 입력" class="w-full bg-slate-950 border-2 border-slate-700 focus:border-amber-400 rounded-2xl px-4 py-3 text-center text-lg font-black text-white outline-none" />
+        <p id="admin-error-msg" class="hidden text-xs text-rose-400 font-bold text-center">비밀번호가 올바르지 않습니다.</p>
+        <button id="btn-admin-unlock" class="w-full btn-arcade bg-amber-400 hover:bg-amber-300 text-slate-950 font-black py-3 rounded-2xl text-sm">
+          잠금 해제
+        </button>
+      </div>
+
+      <!-- 포인트 조정 패널 (인증 후 표시) -->
+      <div id="admin-panel-section" class="hidden space-y-4">
+        <div class="bg-slate-950 border border-slate-800 rounded-2xl p-3.5 text-center">
+          <div class="text-xs text-slate-400">현재 보유 포인트</div>
+          <div id="admin-current-points" class="font-arcade text-3xl text-amber-400 mt-0.5">0 P</div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1.5">원하는 포인트 직접 설정</label>
+          <div class="flex gap-2">
+            <input id="admin-points-input" type="number" min="0" step="100" placeholder="예: 10000" class="flex-1 bg-slate-950 border-2 border-slate-700 focus:border-emerald-400 rounded-2xl px-3.5 py-2.5 text-base font-black text-white outline-none" />
+            <button id="btn-admin-set-points" class="btn-arcade bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black px-4 py-2.5 rounded-2xl text-sm">
+              적용
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-admin-add-1000" class="btn-arcade bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold py-2.5 rounded-xl text-xs">
+            + 1,000 P 추가
+          </button>
+          <button id="btn-admin-add-10000" class="btn-arcade bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold py-2.5 rounded-xl text-xs">
+            + 10,000 P 추가
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 멀티플레이어 방 생성 / 입장 모달 ==================== -->
+  <div id="mp-modal" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-slate-900 border-2 border-sky-400 rounded-3xl max-w-md w-full p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="font-arcade text-2xl text-sky-400 flex items-center gap-2">
+          <i class="fa-solid fa-users"></i>
+          <span>멀티플레이어 대전</span>
+        </h2>
+        <button id="btn-close-mp" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <!-- 방 선택 화면 -->
+      <div id="mp-select-view" class="space-y-3">
+        <p class="text-xs text-slate-300 leading-relaxed">
+          방을 만들어 5자리 방장 코드를 친구에게 공유하거나, 친구의 방 코드를 입력해 다른 기기에서 함께 레이스를 펼치세요!
+        </p>
+
+        <button id="btn-mp-create-room" class="w-full btn-arcade bg-sky-500 hover:bg-sky-400 text-slate-950 font-black py-3.5 rounded-2xl text-sm flex items-center justify-center gap-2">
+          <i class="fa-solid fa-plus-circle"></i>
+          <span>새 방 만들기 (방장 코드 발급)</span>
+        </button>
+
+        <div class="relative flex py-1 items-center">
+          <div class="flex-grow border-t border-slate-700"></div>
+          <span class="flex-shrink mx-3 text-xs text-slate-400 font-bold">또는 코드로 참가</span>
+          <div class="flex-grow border-t border-slate-700"></div>
+        </div>
+
+        <div class="flex gap-2">
+          <input id="mp-join-code-input" type="text" maxlength="5" placeholder="방 코드 5자리" class="flex-1 bg-slate-950 border-2 border-slate-700 focus:border-sky-400 rounded-2xl px-4 py-3 text-center text-lg font-black uppercase tracking-widest text-white outline-none" />
+          <button id="btn-mp-join-room" class="btn-arcade bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black px-5 py-3 rounded-2xl text-sm">
+            입장
+          </button>
+        </div>
+        <p id="mp-status-msg" class="hidden text-xs text-amber-300 font-bold text-center"></p>
+      </div>
+
+      <!-- 대기실 화면 -->
+      <div id="mp-lobby-view" class="hidden space-y-4">
+        <div class="bg-slate-950 border-2 border-sky-400/70 rounded-2xl p-4 text-center">
+          <div class="text-xs text-slate-400 font-bold">방장 초대 코드 (다른 기기에서 입력)</div>
+          <div id="mp-room-code-display" class="font-arcade text-4xl text-amber-400 tracking-widest my-1">-----</div>
+          <div id="mp-role-badge" class="inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-sky-950 text-sky-300 border border-sky-500/40">
+            방장 대기실
+          </div>
+        </div>
+
+        <div>
+          <div class="text-xs font-bold text-slate-300 mb-1.5 flex items-center justify-between">
+            <span>참가 중인 플레이어</span>
+            <span id="mp-player-count" class="text-sky-400">1명</span>
+          </div>
+          <div id="mp-players-list" class="space-y-1.5 max-h-40 overflow-y-auto bg-slate-950 p-2.5 rounded-2xl border border-slate-800"></div>
+        </div>
+
+        <div class="flex gap-2">
+          <button id="btn-mp-leave-room" class="btn-arcade bg-slate-700 hover:bg-slate-600 text-white font-bold px-4 py-3 rounded-2xl text-sm">
+            방 나가기
+          </button>
+          <button id="btn-mp-start-race" class="flex-1 btn-arcade bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black py-3 rounded-2xl text-sm">
+            멀티 레이스 출발!
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 메인 3D 게임 & 클라우드 자동 저장 & 멀티플레이어 로직 ==================== -->
+  <script type="module">
+    // ---------------- 클라우드 자동 저장 및 멀티플레이어 동기화 ----------------
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let fsApi = null;
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'allstar-track-battle';
+
+    function updateCloudBadge(text, state = 'ok') {
+      const badge = document.getElementById('cloud-status-badge');
+      const label = document.getElementById('cloud-status-text');
+      if (!badge || !label) return;
+      label.textContent = text;
+      if (state === 'saving') {
+        badge.className = 'ml-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-950/90 text-amber-300 border border-amber-500/40 flex items-center gap-1';
+      } else {
+        badge.className = 'ml-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-950/90 text-emerald-300 border border-emerald-500/40 flex items-center gap-1';
+      }
+    }
+
+    async function initCloudStorage() {
+      try {
+        if (typeof __firebase_config === 'undefined') {
+          updateCloudBadge('로컬 세션');
+          return;
+        }
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const [appMod, authMod, fsMod] = await Promise.all([
+          import('https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js'),
+          import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js'),
+          import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js')
+        ]);
+        const app = appMod.initializeApp(firebaseConfig);
+        auth = authMod.getAuth(app);
+        db = fsMod.getFirestore(app);
+        fsApi = fsMod;
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await authMod.signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await authMod.signInAnonymously(auth);
+        }
+        currentUser = auth.currentUser;
+        await loadPlayerProgress();
+      } catch (err) {
+        updateCloudBadge('오프라인 모드');
+      }
+    }
+
+    async function loadPlayerProgress() {
+      if (!db || !currentUser || !fsApi) return;
+      try {
+        const profileRef = fsApi.doc(db, 'artifacts', appId, 'users', currentUser.uid, 'profile', 'saveData');
+        const snap = await fsApi.getDoc(profileRef);
+        if (snap.exists()) {
+          const data = snap.data();
+          if (typeof data.points === 'number') playerPoints = data.points;
+          if (Array.isArray(data.unlockedCars) && data.unlockedCars.length > 0) {
+            unlockedCars = data.unlockedCars;
+          }
+          if (typeof data.selectedCarId === 'string') {
+            selectedCarId = data.selectedCarId;
+          }
+          if (typeof data.selectedTrackId === 'string') {
+            selectedTrackId = data.selectedTrackId;
+            buildTrackEnvironment();
+          }
+          rebuildShowroomCar();
+          updateLobbyUI();
+          updateCloudBadge('자동복원 완료');
+        } else {
+          await savePlayerProgress();
+        }
+      } catch (e) {
+        updateCloudBadge('자동저장 대기');
+      }
+    }
+
+    async function savePlayerProgress() {
+      if (!db || !currentUser || !fsApi) return;
+      try {
+        updateCloudBadge('저장 중...', 'saving');
+        const profileRef = fsApi.doc(db, 'artifacts', appId, 'users', currentUser.uid, 'profile', 'saveData');
+        await fsApi.setDoc(profileRef, {
+          points: playerPoints,
+          unlockedCars,
+          selectedCarId,
+          selectedTrackId,
+          updatedAt: Date.now()
+        }, { merge: true });
+        updateCloudBadge('자동저장 완료', 'ok');
+      } catch (e) {
+        updateCloudBadge('저장 오류', 'saving');
+      }
+    }
+
+    // ---------------- Web Audio API 기반 효과음 ----------------
+    class SoundFX {
+      constructor() {
+        this.enabled = true;
+        this.ctx = null;
+      }
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+      playBeep(freq = 520, duration = 0.12, type = 'sine', gainVal = 0.15) {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+        gain.gain.setValueAtTime(gainVal, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start();
+        osc.stop(this.ctx.currentTime + duration);
+      }
+      playCrash(intensity = 1) {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(140 * Math.min(1.8, Math.max(0.6, intensity)), this.ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(35, this.ctx.currentTime + 0.22);
+        gain.gain.setValueAtTime(0.22, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.24);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start();
+        osc.stop(this.ctx.currentTime + 0.25);
+      }
+      playExplosion() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(110, this.ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(22, this.ctx.currentTime + 0.65);
+        gain.gain.setValueAtTime(0.32, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.68);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start();
+        osc.stop(this.ctx.currentTime + 0.7);
+      }
+    }
+    const sfx = new SoundFX();
+
+    // ---------------- 13종 멀티 클래스 자동차 카탈로그 (HP 대폭 상향 + 날아다니는 로드스터) ----------------
+    const CAR_CATALOG = [
+      {
+        id: 'rally', name: 'GR 야리스 랠리카', classTag: 'WRC RALLY', level: 1, price: 0,
+        maxSpeed: 54, accel: 34, turnSpeed: 2.6, hp: 480, power: 70,
+        color: 0xdc2626, accent: 0xffffff,
+        desc: '민첩한 코너링과 탄탄한 차체를 가진 기본 랠리 머신'
+      },
+      {
+        id: 'nascar_toyota', name: '나스카 캠리 스톡카', classTag: 'NASCAR', level: 2, price: 300,
+        maxSpeed: 60, accel: 32, turnSpeed: 2.2, hp: 660, power: 95,
+        color: 0xf97316, accent: 0x0f172a,
+        desc: '묵직한 차체로 상대를 밀어붙이는 오벌 스톡카'
+      },
+      {
+        id: 'nascar_ford', name: '나스카 머스탱 V8', classTag: 'NASCAR', level: 3, price: 550,
+        maxSpeed: 63, accel: 35, turnSpeed: 2.3, hp: 700, power: 105,
+        color: 0x2563eb, accent: 0xfacc15,
+        desc: '강력한 직선 가속과 파괴력을 자랑하는 포드 스톡카'
+      },
+      {
+        id: 'dtm', name: 'DTM 투어링 머신', classTag: 'DTM', level: 4, price: 850,
+        maxSpeed: 66, accel: 38, turnSpeed: 2.65, hp: 580, power: 88,
+        color: 0xeab308, accent: 0x111827,
+        desc: '와이드 펜더와 대형 리어 윙을 장착한 서킷 투어링카'
+      },
+      {
+        id: 'gt3', name: 'GT3 에어로 쿠페', classTag: 'GT3', level: 5, price: 1200,
+        maxSpeed: 70, accel: 41, turnSpeed: 2.75, hp: 560, power: 85,
+        color: 0x10b981, accent: 0x064e3b,
+        desc: '완벽한 다운포스와 밸런스를 갖춘 GT3 레이싱 머신'
+      },
+      {
+        id: 'drift', name: '사이버 드리프트 쿠페', classTag: 'DRIFT SPEC', level: 6, price: 1600,
+        maxSpeed: 73, accel: 45, turnSpeed: 3.0, hp: 540, power: 82,
+        color: 0xec4899, accent: 0x38bdf8,
+        desc: '네온 언더글로우와 날카로운 선회력을 가진 드리프트 머신'
+      },
+      {
+        id: 'monster', name: '크러셔 몬스터 트럭', classTag: 'MONSTER', level: 7, price: 2100,
+        maxSpeed: 68, accel: 39, turnSpeed: 2.35, hp: 960, power: 145,
+        color: 0x7c3aed, accent: 0xfacc15,
+        desc: '거대한 오프로드 타이어로 라이벌을 부수는 파괴왕 트럭'
+      },
+      {
+        id: 'lemans', name: '르망 24시 하이퍼카', classTag: 'LE MANS', level: 8, price: 2700,
+        maxSpeed: 78, accel: 46, turnSpeed: 2.85, hp: 600, power: 92,
+        color: 0xf8fafc, accent: 0xe11d48,
+        desc: '내구 레이스를 제패하기 위해 탄생한 프로토타입 하이퍼카'
+      },
+      {
+        id: 'apollo', name: '아폴로 에보 스피드테일', classTag: 'HYPERCAR', level: 9, price: 3400,
+        maxSpeed: 83, accel: 49, turnSpeed: 2.9, hp: 580, power: 95,
+        color: 0x06b6d4, accent: 0x0f172a,
+        desc: '초유선형 스피드테일 차체로 바람을 가르는 하이퍼카'
+      },
+      {
+        id: 'indy', name: '인디카 스피드웨이 머신', classTag: 'INDYCAR', level: 10, price: 4200,
+        maxSpeed: 87, accel: 52, turnSpeed: 3.05, hp: 500, power: 80,
+        color: 0xf43f5e, accent: 0xfef08a,
+        desc: '초고속 오벌 트랙 질주에 특화된 오픈휠 포뮬러카'
+      },
+      {
+        id: 'f1', name: '포뮬러 F1 월드챔피언', classTag: 'FORMULA 1', level: 11, price: 5200,
+        maxSpeed: 92, accel: 56, turnSpeed: 3.25, hp: 520, power: 85,
+        color: 0x1e1b4b, accent: 0xfacc15,
+        desc: '헤일로와 다단 에어로 윙을 탑재한 최정상 F1 레이싱 머신'
+      },
+      {
+        id: 'jet', name: '제트 터빈 X-프로토', classTag: 'JET PROTO', level: 12, price: 6800,
+        maxSpeed: 98, accel: 62, turnSpeed: 3.3, hp: 740, power: 130,
+        color: 0x0f172a, accent: 0x38bdf8,
+        desc: '트윈 제트 추진 노즐을 장착한 최강 등급 미래형 프로토타입'
+      },
+      {
+        id: 'flying_roadster', name: '무르시엘라고 호버 로드스터', classTag: 'FLYING ROADSTER', level: 13, price: 10000,
+        maxSpeed: 110, accel: 70, turnSpeed: 3.55, hp: 850, power: 155,
+        color: 0xf8fafc, accent: 0x0f172a, isFlying: true,
+        desc: '날개 없이 반중력 호버 추진기로 하얀 연기를 뿜으며 비행하는 순백색 람보르기니 무르시엘라고 로드스터'
+      }
+    ];
+
+    // ---------------- 3종 멀티 서킷 맵 카탈로그 ----------------
+    const TRACK_CATALOG = [
+      {
+        id: 'oval',
+        name: '오벌 스피드웨이',
+        tag: '초고속 오벌',
+        rx: 220,
+        rz: 135,
+        waveAmp: 0,
+        waveFreq: 0,
+        skyColor: 0x0b1324,
+        floorColor: 0x475569,
+        lineColor: 0xfacc15
+      },
+      {
+        id: 'neon',
+        name: '네온 S-서킷',
+        tag: '야간 테크니컬',
+        rx: 235,
+        rz: 155,
+        waveAmp: 22,
+        waveFreq: 4,
+        skyColor: 0x090418,
+        floorColor: 0x1e1b4b,
+        lineColor: 0x38bdf8
+      },
+      {
+        id: 'canyon',
+        name: '캐년 메가 트랙',
+        tag: '대형 굴곡 서킷',
+        rx: 265,
+        rz: 170,
+        waveAmp: 28,
+        waveFreq: 3,
+        skyColor: 0x27130a,
+        floorColor: 0x78350f,
+        lineColor: 0xf59e0b
+      }
+    ];
+
+    // 플레이어 진행 상태 (메모리 + 클라우드 자동 저장)
+    let playerPoints = 350;
+    let unlockedCars = ['rally'];
+    let selectedCarId = 'rally';
+    let selectedTrackId = 'oval';
+
+    // ---------------- Three.js 3D 씬 초기화 ----------------
+    const canvas = document.getElementById('game-canvas');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b1324);
+    scene.fog = new THREE.FogExp2(0x0b1324, 0.0014);
+
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, 1400);
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+    // 조명 설정
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.72);
+    scene.add(ambientLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.15);
+    sunLight.position.set(160, 260, 120);
+    scene.add(sunLight);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
+    rimLight.position.set(-180, 120, -140);
+    scene.add(rimLight);
+
+    // ---------------- 트랙 수치 및 3D 트랙 환경 생성 ----------------
+    let TRACK_RX = 220;
+    let TRACK_RZ = 135;
+    let TRACK_WAVE_AMP = 0;
+    let TRACK_WAVE_FREQ = 0;
+    const ROAD_HALF_WIDTH = 22; // 실제 검은색 주행 도로 반폭 (총 폭 44)
+    const PENALTY_BAND = 14;    // 붉은색 페널티 런오프 폭
+    const TOTAL_LAPS = 2;
+
+    function getTrackCenterAtAngle(angle, extraOffset = 0) {
+      const wave = TRACK_WAVE_AMP * Math.sin(angle * TRACK_WAVE_FREQ);
+      const rX = TRACK_RX + wave + extraOffset;
+      const rZ = TRACK_RZ + wave + extraOffset;
+      return {
+        x: Math.cos(angle) * rX,
+        z: Math.sin(angle) * rZ,
+        rX,
+        rZ
+      };
+    }
+
+    function getTrackMetrics(x, z) {
+      const angle = Math.atan2(z / TRACK_RZ, x / TRACK_RX);
+      const center = getTrackCenterAtAngle(angle, 0);
+      const distFromOrigin = Math.hypot(x, z);
+      const centerDistFromOrigin = Math.hypot(center.x, center.z);
+      const signedOffset = distFromOrigin - centerDistFromOrigin;
+      const absOffset = Math.abs(signedOffset);
+      const onRoad = absOffset <= ROAD_HALF_WIDTH;
+      return { angle, signedOffset, absOffset, onRoad };
+    }
+
+    const trackEnvGroup = new THREE.Group();
+    scene.add(trackEnvGroup);
+
+    function buildTrackEnvironment() {
+      while (trackEnvGroup.children.length > 0) {
+        trackEnvGroup.remove(trackEnvGroup.children[0]);
+      }
+
+      const trackSpec = TRACK_CATALOG.find((t) => t.id === selectedTrackId) || TRACK_CATALOG[0];
+      TRACK_RX = trackSpec.rx;
+      TRACK_RZ = trackSpec.rz;
+      TRACK_WAVE_AMP = trackSpec.waveAmp;
+      TRACK_WAVE_FREQ = trackSpec.waveFreq;
+
+      scene.background = new THREE.Color(trackSpec.skyColor);
+      scene.fog = new THREE.FogExp2(trackSpec.skyColor, 0.0013);
+
+      // 1. 전체 바닥
+      const baseFloor = new THREE.Mesh(
+        new THREE.PlaneGeometry(1600, 1600),
+        new THREE.MeshStandardMaterial({ color: trackSpec.floorColor, roughness: 0.9 })
+      );
+      baseFloor.rotation.x = -Math.PI / 2;
+      baseFloor.position.y = 0;
+      trackEnvGroup.add(baseFloor);
+
+      function createTrackRingMesh(innerOffset, outerOffset, yPos, material, segments = 160) {
+        const shape = new THREE.Shape();
+        for (let i = 0; i <= segments; i++) {
+          const a = (i / segments) * Math.PI * 2;
+          const pt = getTrackCenterAtAngle(a, outerOffset);
+          if (i === 0) shape.moveTo(pt.x, -pt.z);
+          else shape.lineTo(pt.x, -pt.z);
+        }
+        const hole = new THREE.Path();
+        for (let i = segments; i >= 0; i--) {
+          const a = (i / segments) * Math.PI * 2;
+          const pt = getTrackCenterAtAngle(a, innerOffset);
+          if (i === segments) hole.moveTo(pt.x, -pt.z);
+          else hole.lineTo(pt.x, -pt.z);
+        }
+        shape.holes.push(hole);
+        const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), material);
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.position.y = yPos;
+        return mesh;
+      }
+
+      // 2. 페널티 구역 (붉은색 경고 런오프 구역)
+      const penaltyMesh = createTrackRingMesh(
+        -(ROAD_HALF_WIDTH + PENALTY_BAND),
+        ROAD_HALF_WIDTH + PENALTY_BAND,
+        0.08,
+        new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.85 })
+      );
+      trackEnvGroup.add(penaltyMesh);
+
+      // 3. 실제 주행 도로 (순수 검은색 아스팔트)
+      const roadMesh = createTrackRingMesh(
+        -ROAD_HALF_WIDTH,
+        ROAD_HALF_WIDTH,
+        0.16,
+        new THREE.MeshStandardMaterial({ color: 0x050507, roughness: 0.75, metalness: 0.05 })
+      );
+      trackEnvGroup.add(roadMesh);
+
+      // 4. 도로 양쪽 경계선
+      const lineMat = new THREE.MeshBasicMaterial({ color: trackSpec.lineColor });
+      [-(ROAD_HALF_WIDTH - 0.8), ROAD_HALF_WIDTH - 0.8].forEach((offset) => {
+        const lineMesh = createTrackRingMesh(offset - 0.65, offset + 0.65, 0.22, lineMat);
+        trackEnvGroup.add(lineMesh);
+      });
+
+      // 5. 도로 중앙 점선
+      const dashMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
+      const dashCount = 72;
+      for (let i = 0; i < dashCount; i++) {
+        const a1 = (i / dashCount) * Math.PI * 2;
+        const a2 = a1 + 0.02;
+        const p1 = getTrackCenterAtAngle(a1, 0);
+        const p2 = getTrackCenterAtAngle(a2, 0);
+        const tangent = Math.atan2(p2.z - p1.z, p2.x - p1.x);
+        const dash = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 0.7), dashMat);
+        dash.rotation.x = -Math.PI / 2;
+        dash.rotation.z = -tangent;
+        dash.position.set(p1.x, 0.21, p1.z);
+        trackEnvGroup.add(dash);
+      }
+
+      // 6. 페널티 구역 입체 방호 펜스
+      const postMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.4 });
+      const railYellowMat = new THREE.MeshStandardMaterial({ color: trackSpec.lineColor, emissive: 0x713f12, emissiveIntensity: 0.25 });
+      const fenceSegments = 54;
+      for (let i = 0; i < fenceSegments; i++) {
+        if (i % 2 === 1) continue;
+        const a = (i / fenceSegments) * Math.PI * 2;
+        const p1 = getTrackCenterAtAngle(a, 0);
+        const p2 = getTrackCenterAtAngle(a + 0.02, 0);
+        const tangent = Math.atan2(p2.z - p1.z, p2.x - p1.x);
+        [-(ROAD_HALF_WIDTH + PENALTY_BAND - 1.5), ROAD_HALF_WIDTH + PENALTY_BAND - 1.5].forEach((offset) => {
+          const fPt = getTrackCenterAtAngle(a, offset);
+          const fenceGroup = new THREE.Group();
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(11, 1.1, 0.6), railYellowMat);
+          rail.position.y = 1.1;
+          const postL = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.8, 0.8), postMat);
+          postL.position.set(-4.8, 0.9, 0);
+          const postR = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.8, 0.8), postMat);
+          postR.position.set(4.8, 0.9, 0);
+          fenceGroup.add(rail, postL, postR);
+          fenceGroup.position.set(fPt.x, 0, fPt.z);
+          fenceGroup.rotation.y = -tangent;
+          trackEnvGroup.add(fenceGroup);
+        });
+      }
+
+      // 7. 결승선 체커보드 & 아치 게이트
+      const startCenter = getTrackCenterAtAngle(0, 0);
+      const finishGroup = new THREE.Group();
+      const checkerCols = 14;
+      const checkerRows = 3;
+      const cellW = (ROAD_HALF_WIDTH * 2) / checkerCols;
+      for (let r = 0; r < checkerRows; r++) {
+        for (let c = 0; c < checkerCols; c++) {
+          const isWhite = (r + c) % 2 === 0;
+          const tile = new THREE.Mesh(
+            new THREE.PlaneGeometry(cellW, 1.8),
+            new THREE.MeshBasicMaterial({ color: isWhite ? 0xffffff : 0x111827 })
+          );
+          tile.rotation.x = -Math.PI / 2;
+          tile.position.set(-ROAD_HALF_WIDTH + cellW * (c + 0.5), 0.25, (r - 1) * 1.8);
+          finishGroup.add(tile);
+        }
+      }
+      const pillarMat = new THREE.MeshStandardMaterial({ color: 0xe11d48, metalness: 0.5 });
+      const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(2, 14, 2), pillarMat);
+      leftPillar.position.set(-ROAD_HALF_WIDTH - 1.5, 7, 0);
+      const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(2, 14, 2), pillarMat);
+      rightPillar.position.set(ROAD_HALF_WIDTH + 1.5, 7, 0);
+      const topBanner = new THREE.Mesh(
+        new THREE.BoxGeometry(ROAD_HALF_WIDTH * 2 + 6, 3.2, 2.2),
+        new THREE.MeshStandardMaterial({ color: trackSpec.lineColor, emissive: 0x854d0e, emissiveIntensity: 0.3 })
+      );
+      topBanner.position.set(0, 13.5, 0);
+      finishGroup.add(leftPillar, rightPillar, topBanner);
+      finishGroup.position.set(startCenter.x, 0, startCenter.z);
+      trackEnvGroup.add(finishGroup);
+
+      // 8. 외곽 스타디움 벽
+      const stadiumWall = new THREE.Mesh(
+        new THREE.CylinderGeometry(390, 360, 32, 64, 1, true),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, side: THREE.BackSide, roughness: 0.8 })
+      );
+      stadiumWall.position.y = 16;
+      trackEnvGroup.add(stadiumWall);
+    }
+
+    buildTrackEnvironment();
+
+    // ---------------- 13종 정교한 3D 레이싱카 모델링 ----------------
+    function buildCar3DModel(spec) {
+      const carGroup = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: spec.color, metalness: 0.45, roughness: 0.3 });
+      const accentMat = new THREE.MeshStandardMaterial({ color: spec.accent, metalness: 0.35, roughness: 0.35 });
+      const carbonMat = new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.5, roughness: 0.4 });
+      const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.85, roughness: 0.15 });
+      const headLightMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+      const tailLightMat = new THREE.MeshBasicMaterial({ color: 0xff1e42 });
+
+      function addWheels(radius = 0.65, width = 0.45, zFront = 1.65, zRear = -1.65, xSpan = 1.25) {
+        const tireMat = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.85 });
+        const rimMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7, roughness: 0.25 });
+        const positions = [
+          [-xSpan, radius, zFront],
+          [xSpan, radius, zFront],
+          [-xSpan, radius, zRear],
+          [xSpan, radius, zRear]
+        ];
+        positions.forEach(([wx, wy, wz]) => {
+          const wGroup = new THREE.Group();
+          const tire = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 20), tireMat);
+          tire.rotation.z = Math.PI / 2;
+          const rim = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.58, radius * 0.58, width + 0.04, 14), rimMat);
+          rim.rotation.z = Math.PI / 2;
+          wGroup.add(tire, rim);
+          wGroup.position.set(wx, wy, wz);
+          carGroup.add(wGroup);
+        });
+      }
+
+      if (spec.isFlying) {
+        // 순백색 람보르기니 무르시엘라고 호버 로드스터 (날개 없음, 오픈탑 슈퍼카 비율)
+        const hull = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.56, 4.95), bodyMat);
+        hull.position.y = 0.85;
+
+        // 쐐기형 프론트 노즈 (무르시엘라고 특유의 낮고 날렵한 전면)
+        const nose = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.34, 1.55), bodyMat);
+        nose.position.set(0, 0.82, 1.85);
+        nose.rotation.x = 0.14;
+
+        // 오픈탑 로드스터 콕핏 & 검은색 인테리어
+        const cockpit = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.28, 1.45), carbonMat);
+        cockpit.position.set(0, 1.12, 0.15);
+
+        // 낮게 기울어진 프론트 윈드실드
+        const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.38, 0.14), glassMat);
+        windshield.position.set(0, 1.28, 0.88);
+        windshield.rotation.x = -0.58;
+
+        // 양쪽 측면 대형 에어 인테이크 덕트 & 후방 엔진 데크
+        [-1.12, 1.12].forEach((sx) => {
+          const intake = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.42, 1.35), accentMat);
+          intake.position.set(sx, 1.05, -0.55);
+          carGroup.add(intake);
+        });
+        const engineDeck = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.24, 1.75), accentMat);
+        engineDeck.position.set(0, 1.16, -1.45);
+
+        // 날렵한 헤드라이트 & 리어 테일램프
+        const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.14, 0.2), headLightMat);
+        hlL.position.set(-0.82, 0.84, 2.52);
+        const hlR = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.14, 0.2), headLightMat);
+        hlR.position.set(0.82, 0.84, 2.52);
+        const tailBar = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.16, 0.12), tailLightMat);
+        tailBar.position.set(0, 0.92, -2.48);
+
+        // 차체 하부 4개의 반중력 호버 추진 노즐
+        const thrusterMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe });
+        [[-1.05, 1.45], [1.05, 1.45], [-1.05, -1.45], [1.05, -1.45]].forEach(([px, pz]) => {
+          const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.34, 0.22, 16), carbonMat);
+          pod.position.set(px, 0.52, pz);
+          const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.24, 0.12, 16), thrusterMat);
+          glow.position.set(px, 0.4, pz);
+          carGroup.add(pod, glow);
+        });
+
+        carGroup.add(hull, nose, cockpit, windshield, engineDeck, hlL, hlR, tailBar);
+      } else if (spec.id === 'monster') {
+        // 크러셔 몬스터 트럭
+        const body = new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.15, 4.7), bodyMat);
+        body.position.y = 1.65;
+        const cab = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.95, 2.2), glassMat);
+        cab.position.set(0, 2.55, -0.2);
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.2, 2.3), accentMat);
+        roof.position.set(0, 3.05, -0.2);
+        const bumper = new THREE.Mesh(new THREE.BoxGeometry(2.75, 0.45, 0.55), carbonMat);
+        bumper.position.set(0, 1.25, 2.5);
+        carGroup.add(body, cab, roof, bumper);
+        addWheels(1.15, 0.85, 1.75, -1.75, 1.65);
+      } else if (spec.id === 'f1' || spec.id === 'indy') {
+        // F1 & 인디카 오픈휠 머신
+        const nose = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.5, 4.9), bodyMat);
+        nose.position.y = 0.65;
+        const sidePods = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.55, 2.3), accentMat);
+        sidePods.position.set(0, 0.65, -0.2);
+        const frontWing = new THREE.Mesh(new THREE.BoxGeometry(2.75, 0.14, 0.75), carbonMat);
+        frontWing.position.set(0, 0.35, 2.45);
+        const rearWing = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.18, 0.65), bodyMat);
+        rearWing.position.set(0, 1.45, -2.3);
+        const halo = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.08, 8, 16, Math.PI), carbonMat);
+        halo.rotation.x = Math.PI / 2;
+        halo.position.set(0, 1.15, 0.35);
+        const tail = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.25, 0.15), tailLightMat);
+        tail.position.set(0, 0.75, -2.55);
+        carGroup.add(nose, sidePods, frontWing, rearWing, halo, tail);
+        addWheels(0.68, 0.58, 1.75, -1.75, 1.45);
+      } else if (spec.id === 'lemans' || spec.id === 'apollo' || spec.id === 'jet') {
+        // 르망 하이퍼카 / 아폴로 에보 / 제트 프로토타입
+        const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.65, 5.0), bodyMat);
+        chassis.position.y = 0.65;
+        const canopy = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.62, 2.2), glassMat);
+        canopy.position.set(0, 1.18, 0.15);
+        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.72, 1.7), accentMat);
+        fin.position.set(0, 1.35, -1.45);
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.16, 0.75), carbonMat);
+        wing.position.set(0, 1.55, -2.35);
+        carGroup.add(chassis, canopy, fin, wing);
+        if (spec.id === 'jet') {
+          [-0.5, 0.5].forEach((tx) => {
+            const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.26, 0.7, 14), carbonMat);
+            nozzle.rotation.x = Math.PI / 2;
+            nozzle.position.set(tx, 0.85, -2.6);
+            const flame = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+            flame.position.set(tx, 0.85, -2.95);
+            carGroup.add(nozzle, flame);
+          });
+        }
+        addWheels(0.64, 0.52, 1.75, -1.75, 1.32);
+      } else {
+        // 랠리카 / 나스카 / DTM / GT3 / 드리프트 쿠페
+        const body = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.78, 4.65), bodyMat);
+        body.position.y = 0.75;
+        const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.66, 2.25), glassMat);
+        cabin.position.set(0, 1.38, -0.15);
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.14, 2.3), accentMat);
+        roof.position.set(0, 1.72, -0.15);
+        const splitter = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.16, 0.45), carbonMat);
+        splitter.position.set(0, 0.36, 2.35);
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(2.28, 0.15, 0.55), accentMat);
+        wing.position.set(0, 1.52, -2.18);
+        const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.2, 0.1), headLightMat);
+        hlL.position.set(-0.72, 0.82, 2.34);
+        const hlR = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.2, 0.1), headLightMat);
+        hlR.position.set(0.72, 0.82, 2.34);
+        const tl = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.2, 0.1), tailLightMat);
+        tl.position.set(0, 0.86, -2.34);
+        carGroup.add(body, cabin, roof, splitter, wing, hlL, hlR, tl);
+        addWheels(0.62, 0.46, 1.6, -1.6, 1.25);
+      }
+
+      return carGroup;
+    }
+
+    // ---------------- 로비 쇼룸 3D 차량 ----------------
+    let showroomCarMesh = null;
+    function rebuildShowroomCar() {
+      if (showroomCarMesh) {
+        scene.remove(showroomCarMesh);
+      }
+      const spec = CAR_CATALOG.find((c) => c.id === selectedCarId) || CAR_CATALOG[0];
+      showroomCarMesh = buildCar3DModel(spec);
+      const startPt = getTrackCenterAtAngle(0, 0);
+      showroomCarMesh.position.set(startPt.x, spec.isFlying ? 1.4 : 0.22, startPt.z);
+      scene.add(showroomCarMesh);
+    }
+    rebuildShowroomCar();
+
+    // ---------------- 게임 상태 및 입력 처리 ----------------
+    let gameMode = 'lobby'; // 'lobby' | 'countdown' | 'racing' | 'finished'
+    let countdownTimer = 0;
+    let raceElapsedTime = 0;
+    let suddenDeathActive = false;
+    let suddenDeathRemaining = 120;
+    let racers = [];
+    let particles = [];
+
+    const keys = { ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false, w: false, s: false, a: false, d: false, Space: false };
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space') keys.Space = true;
+      if (e.key in keys) keys[e.key] = true;
+      if (e.key.toLowerCase() in keys) keys[e.key.toLowerCase()] = true;
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'Space') keys.Space = false;
+      if (e.key in keys) keys[e.key] = false;
+      if (e.key.toLowerCase() in keys) keys[e.key.toLowerCase()] = false;
+    });
+
+    function bindTouchHold(btnId, keyName) {
+      const btn = document.getElementById(btnId);
+      if (!btn) return;
+      const onStart = (e) => { e.preventDefault(); keys[keyName] = true; };
+      const onEnd = (e) => { e.preventDefault(); keys[keyName] = false; };
+      btn.addEventListener('touchstart', onStart, { passive: false });
+      btn.addEventListener('touchend', onEnd, { passive: false });
+      btn.addEventListener('mousedown', onStart);
+      btn.addEventListener('mouseup', onEnd);
+      btn.addEventListener('mouseleave', onEnd);
+    }
+    bindTouchHold('touch-left', 'ArrowLeft');
+    bindTouchHold('touch-right', 'ArrowRight');
+    bindTouchHold('touch-gas', 'ArrowUp');
+    bindTouchHold('touch-brake', 'ArrowDown');
+    bindTouchHold('touch-boost', 'Space');
+
+    // ---------------- 로비 UI 갱신 ----------------
+    function updateLobbyUI() {
+      document.getElementById('hud-points').textContent = `${playerPoints.toLocaleString()} P`;
+      const spec = CAR_CATALOG.find((c) => c.id === selectedCarId) || CAR_CATALOG[0];
+      const owned = unlockedCars.includes(spec.id);
+
+      document.getElementById('lobby-car-class').textContent = spec.classTag;
+      document.getElementById('lobby-car-level').textContent = `난이도 LV.${spec.level}`;
+      document.getElementById('lobby-car-name').textContent = spec.name;
+      document.getElementById('lobby-car-desc').textContent = spec.desc;
+
+      document.getElementById('stat-speed').textContent = `${Math.round(spec.maxSpeed * 4.1)} km/h`;
+      document.getElementById('stat-hp').textContent = `${spec.hp} HP`;
+      document.getElementById('stat-power').textContent = `${spec.power}`;
+
+      // 차고 카드 목록 갱신
+      const listEl = document.getElementById('garage-list');
+      listEl.innerHTML = '';
+      CAR_CATALOG.forEach((car) => {
+        const isOwned = unlockedCars.includes(car.id);
+        const isActive = car.id === selectedCarId;
+        const card = document.createElement('button');
+        const activeStyle = isActive
+          ? 'bg-slate-800 border-amber-400 shadow-lg scale-[1.02]'
+          : 'bg-slate-900/90 border-slate-700 hover:border-slate-500';
+        const statusColor = isOwned ? 'text-emerald-400' : 'text-amber-400';
+        const statusLabel = isOwned ? '보유중' : car.price.toLocaleString() + 'P';
+
+        card.className = 'flex-shrink-0 w-36 sm:w-40 p-2.5 rounded-2xl border-2 text-left transition-all ' + activeStyle;
+        card.innerHTML =
+          '<div class="flex items-center justify-between text-[10px] font-black mb-1">' +
+            '<span class="text-sky-400">LV.' + car.level + '</span>' +
+            '<span class="' + statusColor + '">' + statusLabel + '</span>' +
+          '</div>' +
+          '<div class="font-bold text-xs text-white truncate">' + car.name + '</div>' +
+          '<div class="text-[10px] text-slate-400 truncate mt-0.5">' + car.classTag + ' · ' + car.hp + 'HP</div>';
+
+        card.addEventListener('click', () => {
+          sfx.playBeep(640, 0.08);
+          selectedCarId = car.id;
+          if (isOwned) {
+            savePlayerProgress();
+          }
+          rebuildShowroomCar();
+          updateLobbyUI();
+        });
+        listEl.appendChild(card);
+      });
+
+      // 맵(서킷) 선택 카드 갱신
+      const trackListEl = document.getElementById('track-selector-list');
+      if (trackListEl) {
+        trackListEl.innerHTML = '';
+        TRACK_CATALOG.forEach((trk) => {
+          const isSelected = trk.id === selectedTrackId;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          const trkStyle = isSelected
+            ? 'bg-slate-800 border-emerald-400 shadow-md'
+            : 'bg-slate-900/80 border-slate-700 hover:border-slate-500';
+          const trkTagColor = isSelected ? 'text-emerald-400' : 'text-slate-400';
+
+          btn.className = 'p-2 rounded-xl border-2 text-left transition-all ' + trkStyle;
+          btn.innerHTML =
+            '<div class="text-[10px] font-black ' + trkTagColor + '">' + trk.tag + '</div>' +
+            '<div class="font-bold text-xs text-white truncate">' + trk.name + '</div>';
+
+          btn.addEventListener('click', () => {
+            sfx.playBeep(580, 0.08);
+            selectedTrackId = trk.id;
+            savePlayerProgress();
+            buildTrackEnvironment();
+            rebuildShowroomCar();
+            updateLobbyUI();
+          });
+          trackListEl.appendChild(btn);
+        });
+      }
+
+      // 하단 메인 버튼 영역 (출발/구매 + 멀티플레이어)
+      const actionArea = document.getElementById('action-button-area');
+      actionArea.innerHTML = '';
+
+      const mainBtn = document.createElement('button');
+      if (owned) {
+        mainBtn.className = 'btn-arcade bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black py-3.5 px-5 rounded-2xl text-base flex items-center justify-center gap-2 shadow-lg';
+        mainBtn.innerHTML = '<i class="fa-solid fa-flag-checkered"></i><span>솔로 레이스 출발!</span>';
+        mainBtn.addEventListener('click', () => {
+          sfx.playBeep(780, 0.14);
+          startRace();
+        });
+      } else {
+        const canBuy = playerPoints >= spec.price;
+        const buyBtnColor = canBuy
+          ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
+          : 'bg-slate-800 text-slate-500 cursor-not-allowed';
+        mainBtn.className = 'btn-arcade ' + buyBtnColor + ' font-black py-3.5 px-5 rounded-2xl text-base flex items-center justify-center gap-2 shadow-lg';
+        mainBtn.innerHTML = '<i class="fa-solid fa-cart-shopping"></i><span>' + spec.price.toLocaleString() + ' P로 잠금 해제</span>';
+        mainBtn.addEventListener('click', () => {
+          if (!canBuy) {
+            sfx.playBeep(220, 0.15);
+            return;
+          }
+          sfx.playBeep(920, 0.18);
+          playerPoints -= spec.price;
+          unlockedCars.push(spec.id);
+          savePlayerProgress();
+          updateLobbyUI();
+        });
+      }
+      actionArea.appendChild(mainBtn);
+
+      const mpBtn = document.createElement('button');
+      mpBtn.className = 'btn-arcade bg-sky-500 hover:bg-sky-400 text-slate-950 font-black py-3.5 px-5 rounded-2xl text-base flex items-center justify-center gap-2 shadow-lg';
+      mpBtn.innerHTML = '<i class="fa-solid fa-users"></i><span>멀티플레이어 (방 만들기 / 입장)</span>';
+      mpBtn.addEventListener('click', () => {
+        sfx.playBeep(680, 0.12);
+        document.getElementById('mp-modal').classList.remove('hidden');
+        document.getElementById('mp-status-msg').classList.add('hidden');
+      });
+      actionArea.appendChild(mpBtn);
+    }
+
+    // ---------------- 폭발 및 호버 추진 연기 파티클 생성 ----------------
+    let hoverSmokeTimer = 0;
+    function spawnHoverSmoke(x, y, z) {
+      for (let i = 0; i < 2; i++) {
+        const radius = 0.22 + Math.random() * 0.18;
+        const mesh = new THREE.Mesh(
+          new THREE.SphereGeometry(radius, 8, 8),
+          new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.72 })
+        );
+        mesh.position.set(
+          x + (Math.random() - 0.5) * 1.9,
+          Math.max(0.28, y - 0.35),
+          z + (Math.random() - 0.5) * 3.4
+        );
+        scene.add(mesh);
+        particles.push({
+          mesh,
+          vx: (Math.random() - 0.5) * 3.2,
+          vy: -0.6 + Math.random() * 1.2,
+          vz: (Math.random() - 0.5) * 3.2,
+          life: 0.42 + Math.random() * 0.2,
+          isSmoke: true
+        });
+      }
+    }
+
+    function spawnExplosionParticles(x, y, z, colorHex = 0xf97316) {
+      for (let i = 0; i < 26; i++) {
+        const mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(0.65, 0.65, 0.65),
+          new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? colorHex : 0xfacc15 })
+        );
+        mesh.position.set(x, y + 0.8, z);
+        scene.add(mesh);
+        particles.push({
+          mesh,
+          vx: (Math.random() - 0.5) * 28,
+          vy: 8 + Math.random() * 18,
+          vz: (Math.random() - 0.5) * 28,
+          life: 0.9 + Math.random() * 0.4
+        });
+      }
+    }
+
+    // ---------------- 레이스 시작 초기화 ----------------
+    function clearRaceEntities() {
+      racers.forEach((r) => scene.remove(r.mesh));
+      racers = [];
+      particles.forEach((p) => scene.remove(p.mesh));
+      particles = [];
+    }
+
+    function startRace() {
+      clearRaceEntities();
+      if (showroomCarMesh) showroomCarMesh.visible = false;
+
+      const playerSpec = CAR_CATALOG.find((c) => c.id === selectedCarId) || CAR_CATALOG[0];
+      if (!unlockedCars.includes(playerSpec.id)) {
+        selectedCarId = 'rally';
+      }
+      const activePlayerSpec = CAR_CATALOG.find((c) => c.id === selectedCarId) || CAR_CATALOG[0];
+
+      // 플레이어 레벨에 맞춘 AI 라이벌 5대 편성
+      const aiPool = CAR_CATALOG.filter((c) => c.id !== activePlayerSpec.id);
+      const selectedAIs = [];
+      for (let i = 0; i < 5; i++) {
+        const candidate = aiPool[(i + activePlayerSpec.level) % aiPool.length];
+        selectedAIs.push(candidate);
+      }
+
+      const gridSpecs = [activePlayerSpec, ...selectedAIs];
+      const aiNames = ['레드불 에이스', '토요타 마스터', '포드 스톡킹', '르망 챔프', '스피드 헌터'];
+
+      gridSpecs.forEach((spec, idx) => {
+        const isPlayer = idx === 0;
+        const laneOffset = idx % 2 === 0 ? -7 : 7;
+        const startAngle = -0.06 - Math.floor(idx / 2) * 0.045;
+        const startPos = getTrackCenterAtAngle(startAngle, laneOffset);
+        const nextPos = getTrackCenterAtAngle(startAngle + 0.02, laneOffset);
+        const sx = startPos.x;
+        const sz = startPos.z;
+        const heading = Math.atan2(nextPos.z - sz, nextPos.x - sx);
+
+        const mesh = buildCar3DModel(spec);
+        mesh.position.set(sx, spec.isFlying ? 1.4 : 0.22, sz);
+        mesh.rotation.y = Math.atan2(Math.cos(heading), Math.sin(heading));
+        scene.add(mesh);
+
+        racers.push({
+          id: isPlayer ? 'player' : `ai_${idx}`,
+          name: isPlayer ? `나 (${spec.name})` : `${aiNames[idx - 1]}`,
+          isPlayer,
+          spec,
+          mesh,
+          x: sx,
+          z: sz,
+          heading,
+          speed: 0,
+          hp: spec.hp,
+          maxHp: spec.hp,
+          lap: 1,
+          lastAngle: startAngle,
+          progressAngle: startAngle,
+          penaltyTime: 0,
+          finished: false,
+          finishTotalTime: 0,
+          exploded: false,
+          aiTargetOffset: laneOffset,
+          aiSkill: Math.min(1.06, 0.82 + activePlayerSpec.level * 0.02 + (Math.random() - 0.5) * 0.06)
+        });
+      });
+
+      gameMode = 'countdown';
+      countdownTimer = 3.2;
+      raceElapsedTime = 0;
+      suddenDeathActive = false;
+      suddenDeathRemaining = 120;
+
+      document.getElementById('lobby-overlay').classList.add('hidden');
+      document.getElementById('result-modal').classList.add('hidden');
+      document.getElementById('ingame-hud').classList.remove('hidden');
+      document.getElementById('hud-race-center').classList.remove('hidden');
+      document.getElementById('btn-exit').classList.remove('hidden');
+      document.getElementById('hud-penalty-alert').classList.add('hidden');
+      document.getElementById('hud-suddendeath-alert').classList.add('hidden');
+      document.getElementById('hud-car-name').textContent = activePlayerSpec.name;
+    }
+
+    function returnToLobby() {
+      clearRaceEntities();
+      gameMode = 'lobby';
+      if (showroomCarMesh) showroomCarMesh.visible = true;
+      document.getElementById('lobby-overlay').classList.remove('hidden');
+      document.getElementById('ingame-hud').classList.add('hidden');
+      document.getElementById('hud-race-center').classList.add('hidden');
+      document.getElementById('btn-exit').classList.add('hidden');
+      document.getElementById('result-modal').classList.add('hidden');
+      document.getElementById('center-banner').classList.add('hidden');
+      updateLobbyUI();
+    }
+
+    // ---------------- 미니맵 그리기 ----------------
+    function drawMinimap() {
+      const mmCanvas = document.getElementById('minimap-canvas');
+      if (!mmCanvas) return;
+      const ctx = mmCanvas.getContext('2d');
+      ctx.clearRect(0, 0, mmCanvas.width, mmCanvas.height);
+
+      const cx = mmCanvas.width / 2;
+      const cy = mmCanvas.height / 2;
+      const sx = 0.19;
+      const sz = 0.21;
+
+      ctx.beginPath();
+      for (let i = 0; i <= 72; i++) {
+        const a = (i / 72) * Math.PI * 2;
+        const pt = getTrackCenterAtAngle(a, 0);
+        const mx = cx + pt.x * sx;
+        const my = cy + pt.z * sz;
+        if (i === 0) ctx.moveTo(mx, my);
+        else ctx.lineTo(mx, my);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = '#050507';
+      ctx.lineWidth = 9;
+      ctx.stroke();
+
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      const finishPt = getTrackCenterAtAngle(0, 0);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(cx + finishPt.x * sx - 5, cy + finishPt.z * sz - 1.5, 10, 3);
+
+      racers.forEach((r) => {
+        if (r.exploded) return;
+        const px = cx + r.x * sx;
+        const pz = cy + r.z * sz;
+        ctx.beginPath();
+        ctx.arc(px, pz, r.isPlayer ? 4 : 3, 0, Math.PI * 2);
+        ctx.fillStyle = r.isPlayer ? '#38bdf8' : '#f43f5e';
+        ctx.fill();
+      });
+    }
+
+    // ---------------- 경기 종료 및 보상 정산 ----------------
+    function finishRaceSession() {
+      if (gameMode === 'finished') return;
+      gameMode = 'finished';
+
+      const sorted = [...racers].sort((a, b) => {
+        if (a.exploded && !b.exploded) return 1;
+        if (!a.exploded && b.exploded) return -1;
+        if (a.finished && b.finished) return a.finishTotalTime - b.finishTotalTime;
+        if (a.finished && !b.finished) return -1;
+        if (!a.finished && b.finished) return 1;
+        return b.progressAngle - a.progressAngle;
+      });
+
+      const playerRank = sorted.findIndex((r) => r.isPlayer) + 1;
+      const playerRacer = sorted.find((r) => r.isPlayer);
+      const rewardTable = [600, 400, 260, 160, 100, 60];
+      const earned = playerRacer && playerRacer.exploded ? 40 : (rewardTable[playerRank - 1] || 60);
+
+      playerPoints += earned;
+      savePlayerProgress();
+      updateLobbyUI();
+
+      document.getElementById('result-title').textContent = playerRacer && playerRacer.exploded
+        ? '차량 폭발 탈락!'
+        : `${playerRank}위 완주!`;
+      document.getElementById('result-earned-points').textContent = `+${earned.toLocaleString()} P`;
+
+      const standingsEl = document.getElementById('result-standings');
+      standingsEl.innerHTML = '';
+      sorted.forEach((r, idx) => {
+        const row = document.createElement('div');
+        const rowStyle = r.isPlayer
+          ? 'bg-amber-400/20 border border-amber-400 text-white font-black'
+          : 'bg-slate-950 text-slate-300';
+        row.className = 'flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs sm:text-sm ' + rowStyle;
+        const timeStr = r.exploded
+          ? '폭발 탈락'
+          : r.finished
+            ? r.finishTotalTime.toFixed(1) + '초 (페널티 +' + r.penaltyTime.toFixed(1) + 's)'
+            : '미완주';
+        row.innerHTML =
+          '<div class="flex items-center gap-2">' +
+            '<span class="w-6 text-center font-black text-amber-400">' + (idx + 1) + '위</span>' +
+            '<span class="truncate max-w-[165px]">' + r.name + '</span>' +
+          '</div>' +
+          '<span class="font-mono text-xs">' + timeStr + '</span>';
+        standingsEl.appendChild(row);
+      });
+
+      document.getElementById('result-modal').classList.remove('hidden');
+    }
+
+    // ---------------- 주행 물리 및 충돌 업데이트 ----------------
+    function updateRacingPhysics(dt) {
+      raceElapsedTime += dt;
+
+      if (suddenDeathActive) {
+        suddenDeathRemaining -= dt;
+        const secLeft = Math.max(0, Math.ceil(suddenDeathRemaining));
+        const mins = String(Math.floor(secLeft / 60)).padStart(2, '0');
+        const secs = String(secLeft % 60).padStart(2, '0');
+        document.getElementById('hud-sd-timer').textContent = `${mins}:${secs}`;
+
+        if (suddenDeathRemaining <= 0) {
+          racers.forEach((r) => {
+            if (!r.finished && !r.exploded) {
+              r.exploded = true;
+              r.mesh.visible = false;
+              spawnExplosionParticles(r.x, 0.5, r.z);
+            }
+          });
+          sfx.playExplosion();
+          finishRaceSession();
+          return;
+        }
+      }
+
+      racers.forEach((r) => {
+        if (r.exploded || r.finished) return;
+
+        if (r.isPlayer) {
+          const gas = keys.ArrowUp || keys.w;
+          const brake = keys.ArrowDown || keys.s;
+          const left = keys.ArrowLeft || keys.a;
+          const right = keys.ArrowRight || keys.d;
+          const boost = keys.Space;
+
+          const topSpeed = boost ? r.spec.maxSpeed * 1.22 : r.spec.maxSpeed;
+          if (gas) {
+            r.speed += r.spec.accel * (boost ? 1.35 : 1.0) * dt;
+          } else if (brake) {
+            r.speed -= r.spec.accel * 1.3 * dt;
+          } else {
+            r.speed *= Math.pow(0.45, dt);
+          }
+          r.speed = Math.max(-22, Math.min(topSpeed, r.speed));
+
+          const steerFactor = Math.min(1, Math.abs(r.speed) / 14);
+          const dirSign = r.speed >= -0.1 ? 1 : -1;
+          if (left) r.heading -= r.spec.turnSpeed * steerFactor * dirSign * dt;
+          if (right) r.heading += r.spec.turnSpeed * steerFactor * dirSign * dt;
+        } else {
+          const nextAngle = r.lastAngle + 0.14;
+          const targetPt = getTrackCenterAtAngle(nextAngle, r.aiTargetOffset);
+          const desiredHeading = Math.atan2(targetPt.z - r.z, targetPt.x - r.x);
+          let diff = desiredHeading - r.heading;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          r.heading += Math.max(-2.6 * dt, Math.min(2.6 * dt, diff));
+
+          const targetSpeed = r.spec.maxSpeed * r.aiSkill;
+          r.speed += (targetSpeed - r.speed) * 2.2 * dt;
+        }
+
+        r.x += Math.cos(r.heading) * r.speed * dt;
+        r.z += Math.sin(r.heading) * r.speed * dt;
+
+        const metrics = getTrackMetrics(r.x, r.z);
+
+        // 외곽 스타디움 벽 충돌 제한
+        if (metrics.absOffset > ROAD_HALF_WIDTH + PENALTY_BAND + 12) {
+          const clampedOffset = Math.sign(metrics.signedOffset) * (ROAD_HALF_WIDTH + PENALTY_BAND + 12);
+          const clampedPt = getTrackCenterAtAngle(metrics.angle, clampedOffset);
+          r.x = clampedPt.x;
+          r.z = clampedPt.z;
+          r.speed *= 0.6;
+        }
+
+        // 도로 이탈 페널티 시간 가산 (날아다니는 로드스터 포함 동일 규칙 적용)
+        if (!metrics.onRoad) {
+          r.penaltyTime += dt;
+          if (r.isPlayer) {
+            document.getElementById('hud-penalty-alert').classList.remove('hidden');
+            document.getElementById('hud-penalty-sec').textContent = r.penaltyTime.toFixed(1);
+          }
+        } else if (r.isPlayer) {
+          document.getElementById('hud-penalty-alert').classList.add('hidden');
+        }
+
+        // 랩 & 진행 각도 계산
+        let deltaAngle = metrics.angle - r.lastAngle;
+        while (deltaAngle > Math.PI) deltaAngle -= Math.PI * 2;
+        while (deltaAngle < -Math.PI) deltaAngle += Math.PI * 2;
+        r.progressAngle += deltaAngle;
+        r.lastAngle = metrics.angle;
+
+        const completedLaps = Math.floor((r.progressAngle + 0.08) / (Math.PI * 2));
+        r.lap = Math.max(1, Math.min(TOTAL_LAPS, completedLaps + 1));
+
+        // 결승선 통과 판정
+        if (completedLaps >= TOTAL_LAPS && !r.finished) {
+          r.finished = true;
+          r.finishTotalTime = raceElapsedTime + r.penaltyTime;
+          if (!suddenDeathActive) {
+            suddenDeathActive = true;
+            suddenDeathRemaining = 120;
+            document.getElementById('hud-suddendeath-alert').classList.remove('hidden');
+          }
+          if (r.isPlayer) {
+            sfx.playBeep(920, 0.25);
+            finishRaceSession();
+          }
+        }
+
+        // 3D 모델 위치/회전 반영
+        const hoverY = r.spec.isFlying ? 1.45 + Math.sin(raceElapsedTime * 6) * 0.22 : 0.22;
+        r.mesh.position.set(r.x, hoverY, r.z);
+        r.mesh.rotation.y = Math.atan2(Math.cos(r.heading), Math.sin(r.heading));
+        if (r.spec.isFlying && Math.random() < 0.55) {
+          spawnHoverSmoke(r.x, hoverY, r.z);
+        }
+      });
+
+      // 차량 간 충돌 및 파손 물리 처리
+      for (let i = 0; i < racers.length; i++) {
+        for (let j = i + 1; j < racers.length; j++) {
+          const a = racers[i];
+          const b = racers[j];
+          if (a.exploded || b.exploded || a.finished || b.finished) continue;
+
+          const dx = b.x - a.x;
+          const dz = b.z - a.z;
+          const dist = Math.hypot(dx, dz);
+          const minDist = 3.6;
+
+          if (dist > 0.01 && dist < minDist) {
+            const nx = dx / dist;
+            const nz = dz / dist;
+            const overlap = minDist - dist;
+            a.x -= nx * overlap * 0.5;
+            a.z -= nz * overlap * 0.5;
+            b.x += nx * overlap * 0.5;
+            b.z += nz * overlap * 0.5;
+
+            const relSpeed = Math.abs(a.speed - b.speed) + 12;
+            const dmgToB = (relSpeed * (a.spec.power / 85)) * 0.45;
+            const dmgToA = (relSpeed * (b.spec.power / 85)) * 0.45;
+
+            a.hp = Math.max(0, a.hp - dmgToA);
+            b.hp = Math.max(0, b.hp - dmgToB);
+
+            const tempSpeed = a.speed;
+            a.speed = b.speed * 0.85;
+            b.speed = tempSpeed * 0.85;
+
+            if (a.isPlayer || b.isPlayer) {
+              sfx.playCrash(relSpeed / 40);
+            }
+
+            [a, b].forEach((car) => {
+              if (car.hp <= 0 && !car.exploded) {
+                car.exploded = true;
+                car.mesh.visible = false;
+                spawnExplosionParticles(car.x, 0.5, car.z);
+                if (car.isPlayer) {
+                  sfx.playExplosion();
+                  finishRaceSession();
+                }
+              }
+            });
+          }
+        }
+      }
+
+      // 인게임 HUD 업데이트
+      const player = racers.find((r) => r.isPlayer);
+      if (player) {
+        const sortedLive = [...racers].sort((a, b) => b.progressAngle - a.progressAngle);
+        const rank = sortedLive.findIndex((r) => r.isPlayer) + 1;
+        document.getElementById('hud-rank').textContent = `${rank} / ${racers.length}`;
+        document.getElementById('hud-lap').textContent = `${player.lap} / ${TOTAL_LAPS}`;
+
+        const totalSec = raceElapsedTime + player.penaltyTime;
+        const mins = String(Math.floor(totalSec / 60)).padStart(2, '0');
+        const secs = (totalSec % 60).toFixed(1).padStart(4, '0');
+        document.getElementById('hud-time').textContent = `${mins}:${secs}`;
+
+        document.getElementById('hud-speed').textContent = `${Math.round(Math.abs(player.speed) * 4.1)}`;
+        document.getElementById('hud-hp-text').textContent = `${Math.ceil(player.hp)} / ${player.maxHp}`;
+        const hpPct = Math.max(0, (player.hp / player.maxHp) * 100);
+        const hpBar = document.getElementById('hud-hp-bar');
+        hpBar.style.width = `${hpPct}%`;
+        hpBar.className = `h-full transition-all duration-150 ${
+          hpPct > 50 ? 'bg-emerald-400' : hpPct > 25 ? 'bg-amber-400' : 'bg-rose-500'
+        }`;
+      }
+    }
+
+    // ---------------- 메인 애니메이션 루프 ----------------
+    let lastTimestamp = performance.now();
+    function animateLoop(now) {
+      requestAnimationFrame(animateLoop);
+      const dt = Math.min(0.05, (now - lastTimestamp) / 1000);
+      lastTimestamp = now;
+
+      // 파티클 애니메이션
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= dt;
+        if (p.isSmoke) {
+          p.mesh.position.x += p.vx * dt;
+          p.mesh.position.y = Math.max(0.24, p.mesh.position.y + p.vy * dt);
+          p.mesh.position.z += p.vz * dt;
+          p.mesh.scale.addScalar(2.4 * dt);
+          p.mesh.material.opacity = Math.max(0, p.life * 1.4);
+        } else {
+          p.vy -= 28 * dt;
+          p.mesh.position.x += p.vx * dt;
+          p.mesh.position.y += p.vy * dt;
+          p.mesh.position.z += p.vz * dt;
+          p.mesh.rotation.x += 6 * dt;
+          p.mesh.rotation.y += 6 * dt;
+        }
+        if (p.life <= 0) {
+          scene.remove(p.mesh);
+          particles.splice(i, 1);
+        }
+      }
+
+      if (gameMode === 'lobby') {
+        const startPt = getTrackCenterAtAngle(0, 0);
+        if (showroomCarMesh) {
+          showroomCarMesh.rotation.y += 0.65 * dt;
+          const spec = CAR_CATALOG.find((c) => c.id === selectedCarId) || CAR_CATALOG[0];
+          if (spec.isFlying) {
+            const floatY = 1.45 + Math.sin(now * 0.004) * 0.25;
+            showroomCarMesh.position.y = floatY;
+            hoverSmokeTimer += dt;
+            if (hoverSmokeTimer >= 0.05) {
+              hoverSmokeTimer = 0;
+              spawnHoverSmoke(startPt.x, floatY, startPt.z);
+            }
+          }
+        }
+        camera.position.set(startPt.x + 11, 6.2, startPt.z + 11);
+        camera.lookAt(startPt.x, 1.4, startPt.z);
+      } else if (gameMode === 'countdown') {
+        countdownTimer -= dt;
+        const banner = document.getElementById('center-banner');
+        const bannerText = document.getElementById('center-banner-text');
+        banner.classList.remove('hidden');
+        if (countdownTimer > 2.2) bannerText.textContent = '3';
+        else if (countdownTimer > 1.2) bannerText.textContent = '2';
+        else if (countdownTimer > 0.2) bannerText.textContent = '1';
+        else bannerText.textContent = 'GO!';
+
+        if (countdownTimer <= 0) {
+          banner.classList.add('hidden');
+          gameMode = 'racing';
+          sfx.playBeep(880, 0.2);
+        }
+
+        const player = racers.find((r) => r.isPlayer);
+        if (player) {
+          const camDist = 11.5;
+          camera.position.set(
+            player.x - Math.cos(player.heading) * camDist,
+            5.4,
+            player.z - Math.sin(player.heading) * camDist
+          );
+          camera.lookAt(player.x + Math.cos(player.heading) * 8, 1.5, player.z + Math.sin(player.heading) * 8);
+        }
+      } else if (gameMode === 'racing') {
+        updateRacingPhysics(dt);
+        const player = racers.find((r) => r.isPlayer);
+        if (player) {
+          const camDist = 11.5;
+          const targetCamX = player.x - Math.cos(player.heading) * camDist;
+          const targetCamZ = player.z - Math.sin(player.heading) * camDist;
+          camera.position.x += (targetCamX - camera.position.x) * 8 * dt;
+          camera.position.y += (5.4 - camera.position.y) * 8 * dt;
+          camera.position.z += (targetCamZ - camera.position.z) * 8 * dt;
+          camera.lookAt(player.x + Math.cos(player.heading) * 9, 1.5, player.z + Math.sin(player.heading) * 9);
+        }
+      }
+
+      drawMinimap();
+      renderer.render(scene, camera);
+    }
+
+    // ---------------- 모달 & 버튼 이벤트 연결 ----------------
+    document.getElementById('btn-exit').addEventListener('click', () => {
+      sfx.playBeep(440, 0.1);
+      returnToLobby();
+    });
+    document.getElementById('btn-result-lobby').addEventListener('click', () => {
+      sfx.playBeep(440, 0.1);
+      returnToLobby();
+    });
+    document.getElementById('btn-result-retry').addEventListener('click', () => {
+      sfx.playBeep(760, 0.12);
+      startRace();
+    });
+
+    // 메뉴 모달
+    document.getElementById('btn-menu').addEventListener('click', () => {
+      sfx.playBeep(520, 0.08);
+      document.getElementById('menu-modal').classList.remove('hidden');
+    });
+    document.getElementById('btn-close-menu').addEventListener('click', () => {
+      document.getElementById('menu-modal').classList.add('hidden');
+    });
+    document.getElementById('btn-menu-resume').addEventListener('click', () => {
+      document.getElementById('menu-modal').classList.add('hidden');
+    });
+    document.getElementById('btn-toggle-sound').addEventListener('click', () => {
+      sfx.enabled = !sfx.enabled;
+      document.getElementById('sound-icon').className = sfx.enabled
+        ? 'fa-solid fa-volume-high text-emerald-400'
+        : 'fa-solid fa-volume-xmark text-rose-400';
+      document.getElementById('sound-label').textContent = sfx.enabled ? '효과음 켜짐' : '효과음 꺼짐';
+    });
+
+    // 관리자 설정 모달 (비밀번호 8099)
+    document.getElementById('btn-open-admin').addEventListener('click', () => {
+      document.getElementById('menu-modal').classList.add('hidden');
+      document.getElementById('admin-modal').classList.remove('hidden');
+      document.getElementById('admin-auth-section').classList.remove('hidden');
+      document.getElementById('admin-panel-section').classList.add('hidden');
+      document.getElementById('admin-password-input').value = '';
+      document.getElementById('admin-error-msg').classList.add('hidden');
+    });
+    document.getElementById('btn-close-admin').addEventListener('click', () => {
+      document.getElementById('admin-modal').classList.add('hidden');
+    });
+    document.getElementById('btn-admin-unlock').addEventListener('click', () => {
+      const pw = document.getElementById('admin-password-input').value.trim();
+      if (pw === '8099') {
+        sfx.playBeep(880, 0.14);
+        document.getElementById('admin-auth-section').classList.add('hidden');
+        document.getElementById('admin-panel-section').classList.remove('hidden');
+        document.getElementById('admin-current-points').textContent = `${playerPoints.toLocaleString()} P`;
+        document.getElementById('admin-points-input').value = playerPoints;
+      } else {
+        sfx.playBeep(220, 0.18);
+        document.getElementById('admin-error-msg').classList.remove('hidden');
+      }
+    });
+    function applyAdminPoints(newVal) {
+      playerPoints = Math.max(0, Math.floor(Number(newVal) || 0));
+      document.getElementById('admin-current-points').textContent = `${playerPoints.toLocaleString()} P`;
+      savePlayerProgress();
+      updateLobbyUI();
+      sfx.playBeep(760, 0.1);
+    }
+    document.getElementById('btn-admin-set-points').addEventListener('click', () => {
+      applyAdminPoints(document.getElementById('admin-points-input').value);
+    });
+    document.getElementById('btn-admin-add-1000').addEventListener('click', () => {
+      applyAdminPoints(playerPoints + 1000);
+    });
+    document.getElementById('btn-admin-add-10000').addEventListener('click', () => {
+      applyAdminPoints(playerPoints + 10000);
+    });
+
+    // 멀티플레이어 방 생성 / 입장 모달
+    let currentRoomCode = null;
+    let roomUnsubscribe = null;
+
+    document.getElementById('btn-close-mp').addEventListener('click', () => {
+      document.getElementById('mp-modal').classList.add('hidden');
+    });
+
+    function generateRoomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 5; i++) {
+        code += chars[Math.floor(Math.random() * chars.length)];
+      }
+      return code;
+    }
+
+    function renderMpPlayers(playersObj) {
+      const listEl = document.getElementById('mp-players-list');
+      const entries = Object.values(playersObj || {});
+      document.getElementById('mp-player-count').textContent = entries.length + '명';
+      listEl.innerHTML = '';
+      entries.forEach((p) => {
+        const div = document.createElement('div');
+        div.className = 'flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900 text-xs';
+        const roleLabel = p.isHost ? '방장' : '참가자';
+        div.innerHTML =
+          '<span class="font-bold text-white">' + (p.carName || '레이서') + '</span>' +
+          '<span class="text-sky-400 font-bold">' + roleLabel + '</span>';
+        listEl.appendChild(div);
+      });
+    }
+
+    document.getElementById('btn-mp-create-room').addEventListener('click', async () => {
+      const code = generateRoomCode();
+      currentRoomCode = code;
+      const spec = CAR_CATALOG.find((c) => c.id === selectedCarId) || CAR_CATALOG[0];
+      const uid = currentUser ? currentUser.uid : 'local_' + Math.random().toString(36).slice(2, 8);
+
+      document.getElementById('mp-select-view').classList.add('hidden');
+      document.getElementById('mp-lobby-view').classList.remove('hidden');
+      document.getElementById('mp-room-code-display').textContent = code;
+      document.getElementById('mp-role-badge').textContent = '방장 대기실';
+
+      const initialPlayers = {
+        [uid]: { uid, carId: spec.id, carName: spec.name, isHost: true }
+      };
+      renderMpPlayers(initialPlayers);
+
+      if (db && fsApi && currentUser) {
+        try {
+          const roomRef = fsApi.doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
+          await fsApi.setDoc(roomRef, {
+            code,
+            hostUid: uid,
+            trackId: selectedTrackId,
+            status: 'waiting',
+            players: initialPlayers,
+            createdAt: Date.now()
+          });
+          if (roomUnsubscribe) roomUnsubscribe();
+          roomUnsubscribe = fsApi.onSnapshot(roomRef, (snap) => {
+            if (!snap.exists()) return;
+            const data = snap.data();
+            renderMpPlayers(data.players);
+            if (data.status === 'racing' && gameMode === 'lobby') {
+              document.getElementById('mp-modal').classList.add('hidden');
+              startRace();
+            }
+          }, () => {});
+        } catch (e) {}
+      }
+    });
+
+    document.getElementById('btn-mp-join-room').addEventListener('click', async () => {
+      const code = document.getElementById('mp-join-code-input').value.trim().toUpperCase();
+      const statusMsg = document.getElementById('mp-status-msg');
+      if (code.length !== 5) {
+        statusMsg.textContent = '5자리 방장 코드를 정확히 입력해 주세요.';
+        statusMsg.classList.remove('hidden');
+        return;
+      }
+
+      const spec = CAR_CATALOG.find((c) => c.id === selectedCarId) || CAR_CATALOG[0];
+      const uid = currentUser ? currentUser.uid : 'guest_' + Math.random().toString(36).slice(2, 8);
+
+      if (db && fsApi && currentUser) {
+        try {
+          const roomRef = fsApi.doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
+          const snap = await fsApi.getDoc(roomRef);
+          if (!snap.exists()) {
+            statusMsg.textContent = '존재하지 않는 방 코드입니다.';
+            statusMsg.classList.remove('hidden');
+            return;
+          }
+          const data = snap.data();
+          const updatedPlayers = {
+            ...(data.players || {}),
+            [uid]: { uid, carId: spec.id, carName: spec.name, isHost: false }
+          };
+          await fsApi.updateDoc(roomRef, { players: updatedPlayers });
+
+          currentRoomCode = code;
+          document.getElementById('mp-select-view').classList.add('hidden');
+          document.getElementById('mp-lobby-view').classList.remove('hidden');
+          document.getElementById('mp-room-code-display').textContent = code;
+          document.getElementById('mp-role-badge').textContent = '참가자 대기실';
+          renderMpPlayers(updatedPlayers);
+
+          if (roomUnsubscribe) roomUnsubscribe();
+          roomUnsubscribe = fsApi.onSnapshot(roomRef, (rSnap) => {
+            if (!rSnap.exists()) return;
+            const rData = rSnap.data();
+            renderMpPlayers(rData.players);
+            if (rData.status === 'racing' && gameMode === 'lobby') {
+              if (rData.trackId) {
+                selectedTrackId = rData.trackId;
+                buildTrackEnvironment();
+              }
+              document.getElementById('mp-modal').classList.add('hidden');
+              startRace();
+            }
+          }, () => {});
+          return;
+        } catch (e) {}
+      }
+
+      // 오프라인/로컬 폴백 입장
+      currentRoomCode = code;
+      document.getElementById('mp-select-view').classList.add('hidden');
+      document.getElementById('mp-lobby-view').classList.remove('hidden');
+      document.getElementById('mp-room-code-display').textContent = code;
+      document.getElementById('mp-role-badge').textContent = '참가자 대기실';
+      renderMpPlayers({ [uid]: { uid, carName: spec.name, isHost: false } });
+    });
+
+    document.getElementById('btn-mp-leave-room').addEventListener('click', () => {
+      if (roomUnsubscribe) {
+        roomUnsubscribe();
+        roomUnsubscribe = null;
+      }
+      currentRoomCode = null;
+      document.getElementById('mp-lobby-view').classList.add('hidden');
+      document.getElementById('mp-select-view').classList.remove('hidden');
+    });
+
+    document.getElementById('btn-mp-start-race').addEventListener('click', async () => {
+      if (db && fsApi && currentRoomCode) {
+        try {
+          const roomRef = fsApi.doc(db, 'artifacts', appId, 'public', 'data', 'rooms', currentRoomCode);
+          await fsApi.updateDoc(roomRef, { status: 'racing', trackId: selectedTrackId });
+        } catch (e) {}
+      }
+      document.getElementById('mp-modal').classList.add('hidden');
+      startRace();
+    });
+
+    // 화면 크기 조절 대응
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // 초기 실행
+    updateLobbyUI();
+    initCloudStorage();
+    requestAnimationFrame(animateLoop);
+  </script>
+</body>
+</html>
